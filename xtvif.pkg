@@ -1,0 +1,6 @@
+v 0.0.1
+d xtvif — Variance inflation factors for OLS-based estimators in linear panel data models
+d Author: Manh Hoang-Ba
+d Version: 0.0.1 10 Dec 2026
+f xtvif.ado
+f xtvif.sthlp
