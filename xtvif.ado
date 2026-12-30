@@ -1,11 +1,12 @@
-*! xtvif version 0.1.0  27dec2026
+*! xtvif version 0.1.1  30dec2026
 *! Manh Hoang-Ba, hbmanh9492@gmail.com
 *! Variance inflation factors for OLS-based estimators in linear panel data models
 *! Version history
 *! 10dec2026 - v 0.0.1 - first-time contribution
 *! 27dec2026 - v 0.1.0 - drop option sort and correct uncentered VIFs
 *                      - support FGLS and 2SLS estimators
-*
+*! 30dec2026 - v 0.1.1 - add mhb_ar1_transform() mata function
+
 
 * ------------------------------------------------------------------
 * xtvif
@@ -30,13 +31,13 @@ program define xtvif, rclass sortpreserve
 
 	if "`hdfe'" != "" {
 		if "`mwfe'" != "" {
-			display as err "options mwfe() and hdfe() may not be combined"
+			di as err "options mwfe() and hdfe() may not be combined"
 			exit 198
 		}
 		local mwfe "`hdfe'"
 	}
 	if "`log'" != "" & "`nolog'" != "" {
-		display as err "options log and nolog may not be combined"
+		di as err "options log and nolog may not be combined"
 		exit 198
 	}
 
@@ -55,34 +56,34 @@ program define xtvif, rclass sortpreserve
 	if `post' {
 		// After an estimation command
 		if `"`e(cmd)'"' == "" {
-			display as err "no estimation results found; specify a varlist"
+			di as err "no estimation results found; specify a varlist"
 			exit 301
 		}
-		// the only option allowed is uncentered; the raw command line is checked
+		// the only option allowed is uncentered (abbreviation un); the raw command line is checked
 		gettoken rawpre rawopts : rawcmd, parse(",")
 		local rawopts = trim(subinstr(`"`rawopts'"', ",", " ", 1))
 		foreach tk of local rawopts {
 			local tk = lower("`tk'")
 			if strlen("`tk'") < 2 | strpos("uncentered", "`tk'") != 1 {
-				display as err "after an estimation command the only option allowed is uncentered"
+				di as err "after an estimation command the only option allowed is uncentered"
 				exit 198
 			}
 		}
 		if `"`if'`in'"' != "" | "`weight'" != "" {
-			display as err "if, in and weight are not allowed after an estimation command"
+			di as err "if, in and weight are not allowed after an estimation command"
 			exit 198
 		}
 		local cmd "`e(cmd)'"
 		if !inlist("`cmd'", "regress", "xtreg", "areg", "reghdfe", "ivregress") & ///
 			!inlist("`cmd'", "ivreg2", "xtivreg", "xtivreg2", "xtgls", "xtgls2", "xtregar") {
-			display as err "xtvif does not support e(cmd) = `cmd'"
+			di as err "xtvif does not support e(cmd) = `cmd'"
 			exit 301
 		}
-		capture quietly xtset
+		capture qui xtset
 		local xtpnl "`r(panelvar)'"
 		local xttim "`r(timevar)'"
 		if inlist("`cmd'", "xtreg", "xtivreg", "xtivreg2", "xtgls", "xtgls2", "xtregar") & "`xtpnl'" == "" {
-			display as err "panel variable not set; use xtset"
+			di as err "panel variable not set; use xtset"
 			exit 459
 		}
 		local cl `"`e(cmdline)'"'
@@ -105,7 +106,7 @@ program define xtvif, rclass sortpreserve
 			if "`cmd'" == "xtreg" {
 				local model "`e(model)'"
 				if !inlist("`model'", "fe", "re", "be", "cre") {
-					display as err "after xtreg, xtvif supports only the fe, re, be and cre estimators"
+					di as err "after xtreg, xtvif supports only the fe, re, be and cre estimators"
 					exit 301
 				}
 				local pnl "`xtpnl'"
@@ -140,7 +141,7 @@ program define xtvif, rclass sortpreserve
 			mhb_cmdparse `before'
 			local varlist `"`s(varlist)'"'
 			if !inlist("`e(model)'", "fe", "re") {
-				display as err "after xtregar, xtvif supports only the fe and re estimators"
+				di as err "after xtregar, xtvif supports only the fe and re estimators"
 				exit 301
 			}
 			local model "`e(model)'ar1"
@@ -160,7 +161,7 @@ program define xtvif, rclass sortpreserve
 			local est "2sls"
 			if "`cmd'" == "ivregress" {
 				if "`e(estimator)'" != "2sls" {
-					display as err "after ivregress, xtvif supports only the 2sls estimator"
+					di as err "after ivregress, xtvif supports only the 2sls estimator"
 					exit 301
 				}
 				local absv "`e(absvar)'"
@@ -172,11 +173,11 @@ program define xtvif, rclass sortpreserve
 			}
 			else if "`cmd'" == "ivreg2" | "`cmd'" == "xtivreg2" {
 				if "`e(model)'" != "" & "`e(model)'" != "iv" {
-					display as err "after `cmd', xtvif supports only the 2sls estimator (model iv)"
+					di as err "after `cmd', xtvif supports only the 2sls estimator (model iv)"
 					exit 301
 				}
 				if "`e(partial)'" != "" {
-					display as err "partial() is not supported by xtvif"
+					di as err "partial() is not supported by xtvif"
 					exit 301
 				}
 				local endl "`e(instd)'"
@@ -193,7 +194,7 @@ program define xtvif, rclass sortpreserve
 						local model "fd"
 					}
 					else {
-						display as err "after xtivreg2, xtvif supports only the fe and fd estimators"
+						di as err "after xtivreg2, xtvif supports only the fe and fd estimators"
 						exit 301
 					}
 				}
@@ -204,7 +205,7 @@ program define xtvif, rclass sortpreserve
 					local model "re"
 				}
 				if !inlist("`model'", "fe", "re", "be", "fd") {
-					display as err "after xtivreg, xtvif supports only fe, re (g2sls; ec2sls is not supported), be and fd"
+					di as err "after xtivreg, xtvif supports only fe, re (g2sls; ec2sls is not supported), be and fd"
 					exit 301
 				}
 				if "`model'" != "fd" {
@@ -231,7 +232,7 @@ program define xtvif, rclass sortpreserve
 				local model "xtgls"
 				capture matrix `omm' = e(Sigma)
 				if _rc {
-					display as err "e(Sigma) not found"
+					di as err "e(Sigma) not found"
 					exit 301
 				}
 				local rholist "`e(rho)'"
@@ -239,18 +240,18 @@ program define xtvif, rclass sortpreserve
 			else {
 				local model "`e(model)'"
 				if !inlist("`model'", "pgls", "regls", "fegls", "fdgls") {
-					display as err "after xtgls2, xtvif supports pgls, regls, fegls and fdgls"
+					di as err "after xtgls2, xtvif supports pgls, regls, fegls and fdgls"
 					exit 301
 				}
 				capture matrix `omm' = e(Omega0)
 				if _rc {
-					display as err "e(Omega0) not found"
+					di as err "e(Omega0) not found"
 					exit 301
 				}
 				if "`model'" == "fegls" {
 					capture matrix `omm2' = e(Omega)
 					if _rc {
-						display as err "e(Omega) not found"
+						di as err "e(Omega) not found"
 						exit 301
 					}
 				}
@@ -271,7 +272,7 @@ program define xtvif, rclass sortpreserve
 		}
 
 		tempvar touse
-		quietly gen byte `touse' = e(sample)
+		qui gen byte `touse' = e(sample)
 		local weight "`e(wtype)'"
 		local exp `"`e(wexp)'"'
 	}
@@ -293,7 +294,7 @@ program define xtvif, rclass sortpreserve
 		local varlist "`yx' `endog'"
 		local nv : word count `varlist'
 		if `nv' < 2 {
-			display as err "too few variables specified"
+			di as err "too few variables specified"
 			exit 102
 		}
 		marksample touse
@@ -303,7 +304,7 @@ program define xtvif, rclass sortpreserve
 
 		* ----- options: the estimator is given by (endogenous = instruments) and gls(), the data transformation by the other options -----
 		if !inlist(`gls', 0, 1, 2) {
-			display as err "gls() must be 1 (xtgls, xtregar) or 2 (xtgls2)"
+			di as err "gls() must be 1 (xtgls, xtregar) or 2 (xtgls2)"
 			exit 198
 		}
 		local nlin : word count `ols' `fe' `re' `be' `cre' `fd'
@@ -311,43 +312,43 @@ program define xtvif, rclass sortpreserve
 			local ++nlin
 		}
 		if `nlin' > 1 {
-			display as err "specify only one of ols, fe, re, be, cre, fd and mwfe()"
+			di as err "specify only one of ols, fe, re, be, cre, fd and mwfe()"
 			exit 198
 		}
 		if `gls' == 0 & `"`panels'`corr'`cov'`estopts'"' != "" {
-			display as err "panels() and corr() are options of gls(1), cov() of gls(2); estopts() is available only with gls()"
+			di as err "panels() and corr() are options of gls(1), cov() of gls(2); estopts() is available only with gls()"
 			exit 198
 		}
 		if `gls' == 1 & (`"`cov'"' != "" | "`be'`cre'`fd'`mwfe'" != "") {
-			display as err "gls(1) is used with ols (xtgls), fe or re (xtregar); cov() is an option of gls(2)"
+			di as err "gls(1) is used with ols (xtgls), fe or re (xtregar); cov() is an option of gls(2)"
 			exit 198
 		}
 		if `gls' == 1 & "`fe'`re'" != "" & `"`panels'`corr'"' != "" {
-			display as err "panels() and corr() are options of xtgls; they are not allowed with gls(1) fe and gls(1) re"
+			di as err "panels() and corr() are options of xtgls; they are not allowed with gls(1) fe and gls(1) re"
 			exit 198
 		}
 		if `gls' == 1 & "`fe'" != "" & "`noconstant'" != "" {
-			display as err "noconstant is not available with gls(1) fe"
+			di as err "noconstant is not available with gls(1) fe"
 			exit 198
 		}
 		if `gls' == 2 & `"`panels'`corr'"' != "" {
-			display as err "panels() and corr() are options of gls(1)"
+			di as err "panels() and corr() are options of gls(1)"
 			exit 198
 		}
 		if `gls' == 2 & ("`be'`cre'`mwfe'" != "") {
-			display as err "gls(2) (xtgls2) does not support be, cre and mwfe(); use ols, fe, re or fd"
+			di as err "gls(2) (xtgls2) does not support be, cre and mwfe(); use ols, fe, re or fd"
 			exit 198
 		}
 		if `gls' > 0 & `hasiv' {
-			display as err "FGLS is not available with instrumental variables"
+			di as err "FGLS is not available with instrumental variables"
 			exit 198
 		}
 		if "`cre'" != "" & `hasiv' {
-			display as err "cre is not available with instrumental variables"
+			di as err "cre is not available with instrumental variables"
 			exit 198
 		}
 		if "`noconstant'" != "" & "`re'`cre'" != "" {
-			display as err "noconstant is not available with re and cre"
+			di as err "noconstant is not available with re and cre"
 			exit 198
 		}
 
@@ -357,10 +358,10 @@ program define xtvif, rclass sortpreserve
 			if "`weight'" != "" {
 				local wtexp "[`weight'`exp']"
 			}
-			capture quietly xtset
+			capture qui xtset
 			local xpnl "`r(panelvar)'"
 			if "`xpnl'" == "" {
-				display as err "panel variable not set; use xtset"
+				di as err "panel variable not set; use xtset"
 				exit 459
 			}
 			if `gls' == 1 & "`fe'`re'" != "" {
@@ -403,7 +404,7 @@ program define xtvif, rclass sortpreserve
 				local estcmd `"`estcmd', `eopts'"'
 			}
 			_estimates hold `ehold', restore nullok
-			quietly `estcmd'
+			qui `estcmd'
 			local postopts ""
 			if "`uncentered'" != "" {
 				local postopts "uncentered"
@@ -427,9 +428,9 @@ program define xtvif, rclass sortpreserve
 			local fxlist "`mwfe'"
 		}
 		else if "`fe'`re'`be'`cre'" != "" {
-			capture quietly xtset
+			capture qui xtset
 			if _rc | "`r(panelvar)'" == "" {
-				display as err "panel variable not set; use xtset"
+				di as err "panel variable not set; use xtset"
 				exit 459
 			}
 			local fxlist "`r(panelvar)'"
@@ -448,9 +449,9 @@ program define xtvif, rclass sortpreserve
 			}
 		}
 		else if "`fd'" != "" {
-			capture quietly xtset
+			capture qui xtset
 			if _rc | "`r(timevar)'" == "" {
-				display as err "panel and time variables not set; use xtset"
+				di as err "panel and time variables not set; use xtset"
 				exit 459
 			}
 			local model "fd"
@@ -479,7 +480,7 @@ program define xtvif, rclass sortpreserve
 	if "`fam'" != "gls" {
 		if inlist("`model'", "re", "be", "cre") {
 			if `nterm' != 1 {
-				display as err "the `model' model needs exactly one panel variable"
+				di as err "the `model' model needs exactly one panel variable"
 				exit 198
 			}
 		}
@@ -504,39 +505,39 @@ program define xtvif, rclass sortpreserve
 	if "`weight'" != "" {
 		if "`fam'" == "gls" {
 			if !inlist("`weight'", "aweight", "pweight") {
-				display as err "FGLS: only aweights and pweights are supported"
+				di as err "FGLS: only aweights and pweights are supported"
 				exit 101
 			}
 		}
 		else {
 			if inlist("`model'", "re", "be", "cre") {
-				display as err "weights are not allowed with `model'"
+				di as err "weights are not allowed with `model'"
 				exit 101
 			}
 			if "`weight'" == "iweight" & "`model'" != "ols" {
-				display as err "iweights are allowed only with ols"
+				di as err "iweights are allowed only with ols"
 				exit 101
 			}
 		}
-		quietly gen double `wv' `exp' if `touse'
-		quietly count if `touse' & (`wv' < 0)
+		qui gen double `wv' `exp' if `touse'
+		qui count if `touse' & (`wv' < 0)
 		if r(N) > 0 {
-			display as err "negative weights encountered"
+			di as err "negative weights encountered"
 			exit 402
 		}
 		if "`weight'" == "fweight" {
-			quietly count if `touse' & `wv' != int(`wv')
+			qui count if `touse' & `wv' != int(`wv')
 			if r(N) > 0 {
-				display as err "fweights must be integers"
+				di as err "fweights must be integers"
 				exit 401
 			}
 		}
-		quietly replace `touse' = 0 if `wv' == 0 | missing(`wv')
+		qui replace `touse' = 0 if `wv' == 0 | missing(`wv')
 		local wvname "`wv'"
 	}
-	quietly count if `touse'
+	qui count if `touse'
 	if r(N) == 0 {
-		display as err "no observations"
+		di as err "no observations"
 		exit 2000
 	}
 
@@ -582,7 +583,7 @@ program define xtvif, rclass sortpreserve
 			tempvar cf`j'
 			mhb_fvone `nm', generate(`cf`j'')
 			tempvar mm
-			quietly egen double `mm' = mean(`s(var)') if `touse', by(`pnl')
+			qui egen double `mm' = mean(`s(var)') if `touse', by(`pnl')
 			local xv `xv' `mm'
 			local xnames `xnames' xt_means:`nm'
 		}
@@ -627,7 +628,7 @@ program define xtvif, rclass sortpreserve
 	}
 	local nx : word count `xnames'
 	if `nx' == 0 {
-		display as err "no regressors left after removing base levels"
+		di as err "no regressors left after removing base levels"
 		exit 198
 	}
 	if !("`model'" == "cre" & `post') {
@@ -652,7 +653,7 @@ program define xtvif, rclass sortpreserve
 			local ++j
 			local xj : word `j' of `xv'
 			tempvar mm
-			quietly egen double `mm' = mean(`xj') if `touse', by(`xpnl')
+			qui egen double `mm' = mean(`xj') if `touse', by(`xpnl')
 			local mvl `mvl' `mm'
 			local mnl `mnl' `nm'
 		}
@@ -715,7 +716,7 @@ program define xtvif, rclass sortpreserve
 	local gids ""
 	forvalues j = 1/`nterm' {
 		tempvar g`j'
-		quietly egen long `g`j'' = group(`tcat`j'') if `touse'
+		qui egen long `g`j'' = group(`tcat`j'') if `touse'
 		local gids `gids' `g`j''
 	}
 
@@ -723,7 +724,7 @@ program define xtvif, rclass sortpreserve
 	if "`wvname'" != "" & `chkw' {
 		mata: st_numscalar("`ws'", mhb_wconst("`g1'", "`wvname'", "`touse'"))
 		if scalar(`ws') == 0 {
-			display as err "weights must be constant within panel for the fe model"
+			di as err "weights must be constant within panel for the fe model"
 			exit 401
 		}
 	}
@@ -739,11 +740,11 @@ program define xtvif, rclass sortpreserve
 	if inlist("`model'", "fe", "twfe", "mwfe", "fear1") {
 		// the transformed data contain the sample means: the constant is in the model and the uncentered VIF would mislead
 		if "`uncentered'" != "" {
-			display as err "option uncentered is not allowed with fe models and mwfe(): the transformed data include the sample means"
+			di as err "option uncentered is not allowed with fe models and mwfe(): the transformed data include the sample means"
 			exit 198
 		}
 		if "`noconstant'" != "" {
-			display as err "option noconstant is not allowed with fe and mwfe(): the transformed data include the sample means"
+			di as err "option noconstant is not allowed with fe and mwfe(): the transformed data include the sample means"
 			exit 198
 		}
 	}
@@ -780,13 +781,13 @@ program define xtvif, rclass sortpreserve
 	* ---------- compute ----------
 	if inlist("`model'", "fear1", "rear1") {
 		if missing(scalar(`arho')) | abs(scalar(`arho')) >= 1 {
-			display as err "the estimate of rho is not in (-1, 1)"
+			di as err "the estimate of rho is not in (-1, 1)"
 			exit 459
 		}
-		quietly xtset
+		qui xtset
 		local delta = r(tdelta)
 		tempvar gar
-		quietly egen long `gar' = group(`pnl') if `touse'
+		qui egen long `gar' = group(`pnl') if `touse'
 		matrix `nres' = J(1, 4, 0)
 		scalar `itn' = 0
 		mata: mhb_ar1("`xv'", "`touse'", "`wvname'", "`gar'", "`tvn'", "`model'", `delta', "`arho'", "`ss1'", "`ss2'", "`vm'")
@@ -795,7 +796,7 @@ program define xtvif, rclass sortpreserve
 		if "`tvn'" == "" {
 			// no time variable (independent errors within panels): order within panel
 			tempvar tvq
-			quietly bysort `pnl': gen long `tvq' = sum(`touse')
+			qui bysort `pnl': gen long `tvq' = sum(`touse')
 			local tvn "`tvq'"
 		}
 		mata: mhb_fgls("`xv'", "`touse'", "`wvname'", "`pnl'", "`tvn'", "`model'", "`omm'", "`omm2'", "`rholist'", `cons', "`nres'", "`vm'")
@@ -805,15 +806,15 @@ program define xtvif, rclass sortpreserve
 	}
 
 	if el(`nres', 1, 1) == 2 {
-		display as err "no observations left after dropping singletons"
+		di as err "no observations left after dropping singletons"
 		exit 2000
 	}
 	if el(`nres', 1, 1) == 3 {
-		display as err "xtgls: the panel is not balanced; only balanced panels are supported"
+		di as err "xtgls: the panel is not balanced; only balanced panels are supported"
 		exit 459
 	}
 	if el(`nres', 1, 1) == 4 {
-		display as err "FGLS: the dimension of the stored covariance matrix does not match the data"
+		di as err "FGLS: the dimension of the stored covariance matrix does not match the data"
 		exit 498
 	}
 	local nsing = el(`nres', 1, 4)
@@ -828,7 +829,7 @@ program define xtvif, rclass sortpreserve
 	}
 	if "`fam'" != "gls" {
 		if scalar(`itn') < 0 {
-			display as err "convergence not achieved"
+			di as err "convergence not achieved"
 		}
 	}
 
@@ -874,15 +875,15 @@ program define xtvif, rclass sortpreserve
 		display
 		mhb_omitnote, sing(`nsing') nest(`nestinfo') names(`dropped')
 		if `kreg' == 0 {
-			display as err "no regressors left after omitting collinear variables"
+			di as err "no regressors left after omitting collinear variables"
 			exit 498
 		}
-		display as txt "model has only 1 regressor; no need to check multicollinearity"
+		di as txt "model has only 1 regressor; no need to check multicollinearity"
 		exit
 	}
 	local mvif = `mvif' / `kk'
 
-	* ---------- display order: always decreasing, as vif ----------
+	* ---------- di order: always decreasing, as vif ----------
 	local ord ""
 	forvalues i = 1/`nrow' {
 		local ord `ord' `i'
@@ -918,14 +919,14 @@ program define xtvif, rclass sortpreserve
 	}
 	display
 	if `nocnote' {
-		display as txt "note: the model has no constant; the VIFs are uncentered"
+		di as txt "note: the model has no constant; the VIFs are uncentered"
 		display
 	}
 	mhb_omitnote, sing(`nsing') nest(`nestinfo') names(`dropped')
-	display as txt "Variance inflation factors (`vtype'), model: " upper("`model'") "`estlab'"
-	display as txt "{hline 13}{c TT}{hline 22}"
-	display as txt "    Variable {c |}        VIF       1/VIF"
-	display as txt "{hline 13}{c +}{hline 22}"
+	di as txt "Variance inflation factors (`vtype'), model: " upper("`model'") "`estlab'"
+	di as txt "{hline 13}{c TT}{hline 22}"
+	di as txt "    Variable {c |}        VIF       1/VIF"
+	di as txt "{hline 13}{c +}{hline 22}"
 	local j 0
 	local eqold ""
 	local vmin .
@@ -954,20 +955,20 @@ program define xtvif, rclass sortpreserve
 				}
 				if "`eq'" != "`eqold'" {
 					if `j' > 1 {
-						display as txt "{hline 13}{c +}{hline 22}"
+						di as txt "{hline 13}{c +}{hline 22}"
 					}
 					if "`eq'" != "" {
-						display as res %-12s "`eq'" as txt " {c |}"
+						di as res %-12s "`eq'" as txt " {c |}"
 					}
 					local eqold "`eq'"
 				}
 			}
-			display as txt %-12s abbrev("`shown'", 12) " {c |}" as res %10.2f `v' %12.6f 1/`v'
+			di as txt %-12s abbrev("`shown'", 12) " {c |}" as res %10.2f `v' %12.6f 1/`v'
 		}
 	}
-	display as txt "{hline 13}{c +}{hline 22}"
-	display as txt "    Mean VIF {c |}" as res %10.2f `mvif'
-	display as txt "{hline 13}{c BT}{hline 22}"
+	di as txt "{hline 13}{c +}{hline 22}"
+	di as txt "    Mean VIF {c |}" as res %10.2f `mvif'
+	di as txt "{hline 13}{c BT}{hline 22}"
 
 	// r(model) is the data transformation; r(estimator) says fgls or 2sls
 	local rmodel "`model'"
@@ -1118,12 +1119,12 @@ program define mhb_fvone, sclass
 		}
 	}
 	if "`outop'" == "" {
-		quietly generate double `generate' = `expr'
+		qui gen double `generate' = `expr'
 	}
 	else {
 		tempvar base
-		quietly generate double `base' = `expr'
-		quietly generate double `generate' = `outop'.`base'
+		qui gen double `base' = `expr'
+		qui gen double `generate' = `outop'.`base'
 	}
 	sreturn local var "`generate'"
 end
@@ -1180,7 +1181,7 @@ program define mhb_fxparse, sclass
 			local sp = subinstr("`tok'", "##", " ", .)
 			local nc : word count `sp'
 			if `nc' != 2 {
-				display as err "only one ## operator per term is supported: `tok'"
+				di as err "only one ## operator per term is supported: `tok'"
 				exit 198
 			}
 			local c1 : word 1 of `sp'
@@ -1201,7 +1202,7 @@ program define mhb_fxparse, sclass
 				local p = substr("`p'", 3, .)
 			}
 			if strpos("`p'", ".") {
-				display as err "only categorical variables and their interactions are allowed in absorb() and mwfe(): `t'"
+				di as err "only categorical variables and their interactions are allowed in absorb() and mwfe(): `t'"
 				exit 198
 			}
 			local cats `cats' `p'
@@ -1222,18 +1223,18 @@ program define mhb_omitnote
 	local any 0
 	if "`sing'" != "" {
 		if `sing' > 0 {
-			display as txt "(`sing' singleton observation(s) dropped)"
+			di as txt "(`sing' singleton observation(s) dropped)"
 			local any 1
 		}
 	}
 	foreach pr of local nest {
 		gettoken gj gi : pr, parse(":")
 		local gi = subinstr("`gi'", ":", "", 1)
-		display as txt "{bf:`gj'} omitted because {bf:`gi'} is nested within it"
+		di as txt "{bf:`gj'} omitted because {bf:`gi'} is nested within it"
 		local any 1
 	}
 	foreach nm of local names {
-		display as txt "{bf:`nm'} omitted because of collinearity"
+		di as txt "{bf:`nm'} omitted because of collinearity"
 		local any 1
 	}
 	if `any' {
@@ -1605,14 +1606,16 @@ void mhb_run(string scalar xvars, string scalar zvars, string scalar touse, stri
 }
 
 // xtregar: Baltagi-Wu AR(1) transformation (unequally spaced panels), then
-// fear1: within transformation without the first observation of each panel, centered VIF
-// rear1: GLS transformation with theta_i, uncentered VIF with the transformed constant
-void mhb_ar1(string scalar xvars, string scalar touse, string scalar wvar, string scalar gvar,
+// fear1: within transformation without the first observation of each panel
+// rear1: GLS transformation with theta_i
+// Xc holds the constant and the transformed columns of xvars, w the weights of its rows
+// (shared with the coefficient test)
+void mhb_ar1_transform(string scalar xvars, string scalar touse, string scalar wvar, string scalar gvar,
 	string scalar tvar, string scalar model, real scalar delta, string scalar nrho,
-	string scalar nsige, string scalar nsigu, string scalar nvif)
+	string scalar nsige, string scalar nsigu, real matrix Xc, real colvector w)
 {
-	real matrix X, Z, info, Zi, Xc
-	real colvector g, t, w, o, c, first, keep, wi, gi, ci
+	real matrix X, Z, info, Zi
+	real colvector g, t, o, c, first, keep, wi, gi, ci
 	real scalar rho, K, N, i, j, a, b, d, q, f, g2, theta, se, su
 
 	X = st_data(., tokens(xvars), touse)
@@ -1670,7 +1673,6 @@ void mhb_ar1(string scalar xvars, string scalar touse, string scalar wvar, strin
 		// the grand mean is added back, as in the within estimator
 		Xc = Xc :+ colsum(Z :* w) / sum(w)
 		Xc = (J(rows(Xc), 1, 1), Xc)
-		mhb_vifgram(cross(Xc, w, Xc), 1, K, 0, nvif)
 	}
 	else {
 		// sigma_mu of Baltagi-Wu is e(sigma_u) * sqrt(1 - rho^2)
@@ -1688,8 +1690,19 @@ void mhb_ar1(string scalar xvars, string scalar touse, string scalar wvar, strin
 			c[|a \ b|] = ci - theta * gi * (cross(gi, ci) / g2)
 		}
 		Xc = (c, Z)
-		mhb_vifgram(cross(Xc, w, Xc), 1, K, 1, nvif)
 	}
+}
+
+// xtregar: the VIF of the transformed data, centered for fear1 and uncentered for rear1
+void mhb_ar1(string scalar xvars, string scalar touse, string scalar wvar, string scalar gvar,
+	string scalar tvar, string scalar model, real scalar delta, string scalar nrho,
+	string scalar nsige, string scalar nsigu, string scalar nvif)
+{
+	real matrix Xc
+	real colvector w
+
+	mhb_ar1_transform(xvars, touse, wvar, gvar, tvar, model, delta, nrho, nsige, nsigu, Xc, w)
+	mhb_vifgram(cross(Xc, w, Xc), 1, cols(Xc) - 1, model == "rear1", nvif)
 }
 
 // Helmert matrix, (T-1) x T: row r has 1/sqrt(r(r+1)) in the first r columns and -r/sqrt(r(r+1)) in column r+1
