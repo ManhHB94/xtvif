@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.1.0  27dec2026}{...}
+{* *! version 0.1.2  31dec2026}{...}
 {* *! Manh Hoang-Ba, hbmanh9492@gmail.com}{...}
 
 help for {helpb xtvif}{right:Manh Hoang-Ba ({browse "mailto:hbmanh9492@gmail.com":hbmanh9492@gmail.com})}
@@ -64,8 +64,9 @@ The command supports high-dimensional fixed effects, categorical interactions, a
 {synopt:{opt re}}random-effects GLS transformation{p_end}
 {synopt:{opt be}}between estimator, on the panel means{p_end}
 {synopt:{opt cre}}correlated random effects{p_end}
+{synopt:{opt wls}}use T_i weights; only with {opt be}, {opt re} and {opt cre}{p_end}
 {synopt:{opt fd}}first differences{p_end}
-{synopt:{opt mwfe}{cmd:(}{help xtvif##fxterms:{it:fxterms}}{cmd:)}}absorb one or more fixed-effect terms{p_end}
+{synopt:{opt mwfe}{cmd:(}{help xtvif##feterms:{it:feterms}}{cmd:)}}absorb one or more fixed-effect terms{p_end}
 
 {syntab:FGLS}
 {synopt:{opt p:anels(string)}}error structure across panels of {cmd:gls(1) ols}: {cmd:iid}, {cmd:heteroskedastic} or {cmd:correlated}{p_end}
@@ -84,7 +85,7 @@ The command supports high-dimensional fixed effects, categorical interactions, a
 {synopt:{opt nolog}}suppress the iteration log{p_end}
 
 {syntab:VIF type}
-{synopt:{opt un:centered}}uncentered VIF; automatic for {opt re}, {opt cre}, FGLS and models without constant; not with {opt fe}, {opt mwfe()} and {cmd:gls(1) fe}{p_end}
+{synopt:{opt un:centered}}uncentered VIF; automatic for models without constant; not with {opt fe}, {opt mwfe()} and {cmd:gls(1) fe}{p_end}
 {synoptline}
 {p2colreset}{...}
 {p 4 6 2}
@@ -99,9 +100,9 @@ The command supports high-dimensional fixed effects, categorical interactions, a
 {cmd:xtreg, cre} and the {cmd:absorb()} option of {helpb xtreg} and {helpb ivregress} require Stata 19 or later.{p_end}
 
 
-{marker fxterms}{...}
+{marker feterms}{...}
 {pstd}
-{it:fxterms} is a list of fixed-effect terms consisting exclusively of categorical variables. Each term may take one of the following forms:
+{it:feterms} is a list of fixed-effect terms consisting exclusively of categorical variables. Each term may take one of the following forms:
 
 {p2colset 8 24 26 2}{...}
 {p2col :{it:a}}intercept for each category of {it:a}{p_end}
@@ -143,7 +144,12 @@ the transformation is then chosen with {opt ols} (pooled FGLS, the default), {op
 The variance components of {opt re} and {opt cre} are computed by {cmd:xtvif} with the Swamy-Arora procedure.
 
 {phang}
-{opt mwfe(fxterms)} absorbs the fixed-effect terms. With one term the result is the one-way fixed-effects model, 
+{opt wls} uses T_i weights. With {opt be}, each panel mean is weighted by T_i, as in {cmd:xtreg, be wls}. 
+With {opt re} and {opt cre}, the between regression stays unweighted and T_i only enters the formula of s_u^2, as for {cmd:xtreg, re sa}. 
+With balanced panels both give the same results.
+
+{phang}
+{opt mwfe(feterms)} absorbs the fixed-effect terms. With one term the result is the one-way fixed-effects model, 
 with two terms the TWFE model (typically the panel and the time variables), and with three or more terms the MWFE model.
 
 {phang}
@@ -183,10 +189,14 @@ nor with {opt re}, {opt cre} and {cmd:gls(1) re}.
 {dlgtab:VIF type}
 
 {phang}
+By default {cmd:xtvif} reports the centered VIF of every model with a constant: the (transformed) constant is partialled out of each regressor. 
+With {opt re}, {opt cre} and FGLS the transformed constant is in general not constant, so this VIF may differ from that of {cmd:estat vif} after {cmd:regress} on the transformed data.
+
+{phang}
 {opt uncentered} requests the uncentered VIF, where the auxiliary regressions are not computed on deviations from the mean and the (transformed) constant is one of the regressors. 
 The VIF of the constant is reported in the row {cmd:_cons}, as the official {cmd:vif, uncentered} does, and the mean VIF includes it. 
-It is used automatically for {opt re}, {opt cre} and the FGLS estimators other than {cmd:gls(1) fe}, whose transformed constant is in general not constant, and for models without constant. 
-In the latter case {cmd:xtvif} displays the message {it:note: the model has no constant; the VIFs are uncentered}. 
+It is used automatically for models without constant. 
+In this case {cmd:xtvif} displays the message {it:note: the model has no constant; the VIFs are uncentered}. 
 It is not allowed with {opt fe}, {opt mwfe()} and {cmd:gls(1) fe}: the transformed data include the sample mean, so the uncentered VIF would be misleading. These estimators report the centered VIF.
 
 {pstd}
@@ -229,7 +239,7 @@ and from {cmd:e(exog)} or {cmd:e(inexog)} and {cmd:e(exexog)} (exogenous variabl
 {pstd}
 The regressors are listed in decreasing order of the VIF, and {cmd:xtvif, uncentered} adds the row {cmd:_cons} when the model has a constant. 
 After an estimation without constant (for example {cmd:regress, noconstant}) the VIFs are uncentered without need of the option, and {cmd:xtvif} displays a note. 
-After {cmd:xtreg, re}, {cmd:xtreg, cre}, {cmd:xtivreg, re}, {cmd:xtregar, re}, {cmd:xtgls} and {cmd:xtgls2} the VIFs are also uncentered without the option. 
+{cmd:xtgls2, fegls} and {cmd:xtgls2, fdgls} have no constant, so their VIFs are uncentered. 
 The option is not allowed after an estimation with the within transformation or absorbed fixed effects ({cmd:xtreg, fe}, {cmd:xtregar, fe}, {cmd:areg}, {cmd:reghdfe}, {cmd:xtivreg, fe}, {cmd:xtivreg2, fe} and {cmd:ivregress} with {cmd:absorb()}).
 
 {pstd}
@@ -242,7 +252,7 @@ The estimator is identified as follows:
 {p2col :{cmd:regress}}OLS; uncentered if {cmd:noconstant} was specified{p_end}
 {p2col :{cmd:xtreg, fe}}FE; with {cmd:absorb()}, the panel variable plus the absorbed variables{p_end}
 {p2col :{cmd:xtreg, re}}RE, with the variance components taken from {cmd:e(sigma_u)} and {cmd:e(sigma_e)}{p_end}
-{p2col :{cmd:xtreg, be}}BE, on the panel means (one row per panel); weights are not allowed{p_end}
+{p2col :{cmd:xtreg, be}}BE, on the panel means (one row per panel); weighted by T_i if {cmd:wls} was specified; other weights are not allowed{p_end}
 {p2col :{cmd:xtreg, cre}}CRE (Stata 19), RE transformation of the regressors and of their panel means{p_end}
 {p2col :{cmd:areg}, {cmd:reghdfe}}FE, TWFE or MWFE according to the number of terms in {cmd:absorb()}; interactions of categorical variables are allowed{p_end}
 {p2col :{cmd:xtgls}}FGLS, with {cmd:e(Sigma)} and {cmd:e(rho)}{p_end}
@@ -272,11 +282,20 @@ Consider linear panel data model:
 {p 8 8 2}y_it = x_it'*beta + w_it, w_it = u_i + v_t + e_it{p_end}
 
 {pstd}
-For regressor k, the VIF is 1 / (1 - R_k^2), where R_k^2 is the R-squared of the regression of the (transformed) regressor k on the other (transformed) regressors. 
-{cmd:xtvif} does not run the K auxiliary regressions; it uses the equivalent identity VIF_k = [R^-1]_kk, 
-where R is the weighted correlation matrix of the transformed regressors (centered VIF), 
-or the cross-product matrix X'WX of the transformed regressors and constant, scaled to have a unit diagonal (uncentered VIF). 
-Collinear regressors are detected from this matrix.
+Let z be the (transformed) constant and x_k the (transformed) regressor k. The VIF of x_k is
+
+{p 8 8 2}VIF_k = (x_k' M_z x_k) / (x_k' M_k x_k){p_end}
+
+{pstd}
+where M_z = I - z (z'z)^-1 z' and M_k is the residual maker of z and all regressors except x_k; cross products are weighted. 
+It is the usual centered VIF when z is constant. With {opt uncentered}, M_z is replaced by identity matrix I; in a model without constant, z is also left out of M_k.
+
+{pstd}
+{cmd:xtvif} does not run the K auxiliary regressions; it uses the equivalent identity VIF_k = [R^-1]_kk,
+where R is the cross-product matrix X' M_z X of the transformed regressors, scaled to have a unit diagonal. 
+For the uncentered VIF, R is the cross-product matrix of the transformed regressors and constant z 
+(of the regressors only in a model without constant), scaled in the same way. 
+Cross products are weighted. Collinear regressors are detected from this matrix.
 
 {pstd}
 {bf:Exogenous regressors.} Transformations by estimator, where the bar denotes the weighted mean:
@@ -295,20 +314,19 @@ Collinear regressors are detected from this matrix.
 {p2colreset}{...}
 
 {pstd}
-The constant of the auxiliary regression is 1 for OLS, FE, BE, TWFE, MWFE and 2SLS, and the centered VIF does not depend on it. 
-In RE and CRE the constant of the transformed model is the variable 1 - theta_i. It is one of the regressors of the auxiliary regressions of the uncentered VIF, and its VIF is reported as {cmd:_cons}. 
-The first differences of exogenous regressors have no constant.
+The constant of the auxiliary regressions is 1 for OLS, FE, BE, TWFE, MWFE and 2SLS. In RE and CRE the constant of the transformed model is the variable z = 1 - theta_i. 
+The first differences of exogenous regressors have no constant.{p_end}
 
 {pstd}
 {bf:Variance components.} In stand-alone use the variance components of RE and CRE are computed with the Swamy-Arora procedure. 
 Let N be the number of observations, n the number of panels, K_w the rank of the within regression and K_b the rank of the between regression (constant included). 
 The idiosyncratic variance is s_e^2 = SSR_w / (N - n - K_w), where SSR_w is the sum of squared residuals of the within regression.{p_end}
 
-{p 8 8 2}Exogenous regressors, as in {cmd:xtreg, re}: s_u^2 = max{c -(}0, SSR_b / (n - K_b) - s_e^2 / T_h{c )-}, where SSR_b is the sum of squared residuals of the between regression (one observation per panel) 
+{p 8 8 2}Default: s_u^2 = max{c -(}0, SSR_b / (n - K_b) - s_e^2 / T_h{c )-}, where SSR_b is the sum of squared residuals of the unweighted between regression (one observation per panel; 2SLS if there are instruments) 
 and T_h the harmonic mean of the T_i.{p_end}
 
-{p 8 8 2}2SLS, following {it:Methods and formulas} of {cmd:xtivreg}: s_u^2 = max{c -(}0, (sum_i T_i ub_i^2 - (n - K_b) s_e^2) / (N - r){c )-}, 
-where ub_i are the residuals of the between 2SLS regression weighted by T_i and r = trace{c -(}(sum_i T_i z_i z_i')^-1 (sum_i T_i^2 z_i z_i'){c )-}, z_i being the panel means of the regressors and the constant.{p_end}
+{p 8 8 2}{opt wls}: s_u^2 = max{c -(}0, (sum_i T_i ub_i^2 - (n - K_b) s_e^2) / (N - r){c )-}, 
+where ub_i are the residuals of the same unweighted between regression and r = trace{c -(}(sum_i T_i z_i z_i')^-1 (sum_i T_i^2 z_i z_i'){c )-}, z_i being the panel means of the regressors and the constant.{p_end}
 
 {pstd}
 An interaction {it:a}{cmd:#}{it:b} is one fixed effect for each combination of the values of {it:a} and {it:b} that occurs in the estimation sample.
@@ -322,7 +340,7 @@ Because the VIF depends on the transformed regressors only through X*'X* = X' Si
 with a generalized inverse when the estimated covariance matrix is singular (for example {cmd:xtgls, panels(correlated)} with fewer periods than panels).
 
 {p 8 8 2}{cmd:xtgls}: Sigma_big = Sigma (N x N, {cmd:e(Sigma)}) kron Gamma(rho). The inverse of Gamma(rho) is applied through the Prais-Winsten transformation of each panel, 
-x*_it = x_it - rho_i x_i,t-1 for t > 1 and x*_i1 = sqrt(1 - rho_i^2) x_i1, where rho_i is the common {cmd:e(rho)} for {cmd:corr(ar1)}, the panel-specific values listed in {cmd:e(rho)} for {cmd:corr(psar1)}, and 0 for {cmd:corr(independent)}. 
+x*_it = x_it - rho_i x_(i,t-1) for t > 1 and x*_i1 = sqrt(1 - rho_i^2) x_i1, where rho_i is the common {cmd:e(rho)} for {cmd:corr(ar1)}, the panel-specific values listed in {cmd:e(rho)} for {cmd:corr(psar1)}, and 0 for {cmd:corr(independent)}. 
 {cmd:e(Sigma)} is the covariance matrix of the transformed innovations. When |rho_i| >= 1 the first observation of the panel gets weight 0, as in {cmd:xtgls}.{p_end}
 
 {p 8 8 2}{cmd:xtgls2}: the error covariance matrix Omega ({cmd:e(Omega0)}) is T x T, where T is the number of distinct time values of the sample. 
@@ -333,7 +351,8 @@ The Gram matrix is the sum over i of (M_i X_i)'(Omega_i)^-1(M_i X_i).{p_end}
 
 {pstd}
 For FGLS the constant of the transformed model is the transformed constant C^-1*j_T, which is not constant, and it is one of the regressors of the auxiliary regressions. 
-The VIF is therefore uncentered, as for {opt re}, and the VIF of the transformed constant is reported as {cmd:_cons}. {cmd:fegls}, {cmd:fdgls} and {cmd:noconstant} models have no constant.
+The centered VIF partials out the transformed constant, as for {opt re}; with {opt uncentered} the VIF of the transformed constant is reported as {cmd:_cons}. 
+{cmd:fegls}, {cmd:fdgls} and {cmd:noconstant} models have no constant, and their VIFs are uncentered.
 
 {pstd}
 {bf:AR(1) disturbances} ({cmd:gls(1) fe}, {cmd:gls(1) re} and {helpb xtregar}). The disturbance is e_it = rho*e_(i,t-1) + eta_it, and rho is {cmd:e(rho_ar)}. 
@@ -347,7 +366,7 @@ With gaps in the time variable the transformed fixed effect is not exactly const
 
 {p 8 8 2}RE-AR1: with c* the transformed constant, g_i = c*_i / sqrt(1 - rho^2), s_mu = {cmd:e(sigma_u)} sqrt(1 - rho^2) and s_e = {cmd:e(sigma_e)},{break}
 x**_i = x*_i - theta_i g_i (g_i' x*_i) / (g_i' g_i), theta_i = 1 - s_e / sqrt((g_i' g_i) s_mu^2 + s_e^2).{break}
-The constant is transformed in the same way, and the VIF is uncentered.{p_end}
+The constant is transformed in the same way, and the centered VIF partials it out.{p_end}
 
 {pstd}
 {bf:Two-stage least squares.} The dependent variable, the exogenous regressors, the endogenous regressors and all the instruments are first transformed as in the estimator that is used 
@@ -371,7 +390,7 @@ The requirements follow those of the estimation commands:
 {p2line}
 {p2col :{opt ols}}{cmd:fweight}, {cmd:aweight}, {cmd:pweight}, {cmd:iweight}{p_end}
 {p2col :{opt fe}}{cmd:fweight}, {cmd:aweight}, {cmd:pweight}; constant within panel, as in {helpb xtreg}{p_end}
-{p2col :{opt re}, {opt be}, {opt cre}}not allowed, as in {helpb xtreg}{p_end}
+{p2col :{opt re}, {opt be}, {opt cre}}not allowed; see option {opt wls} for weighting by T_i{p_end}
 {p2col :{opt mwfe()}, {opt fd}}{cmd:fweight}, {cmd:aweight}, {cmd:pweight}; may vary within panel{p_end}
 {p2col :{cmd:gls(1) fe}}{cmd:fweight}, {cmd:aweight}; constant within panel, and only with {cmd:rhotype(regress)}, {cmd:rhotype(freg)} or {cmd:rhof()}, as in {helpb xtregar}{p_end}
 {p2col :{cmd:gls(1) re}}not allowed, as in {helpb xtregar}{p_end}
@@ -414,7 +433,7 @@ terms marked as base ({cmd:b.}) that the model estimates are kept, as {helpb reg
 {bf:Correlated random effects.} In stand-alone use {cmd:xtvif} adds the panel means of the regressors over the estimation sample and omits the means that are collinear with the constant, the regressors or the preceding means 
 (for example the means of the time-invariant variables and, in balanced panels, of the time dummies). After {cmd:xtreg, cre} the regressors are the columns of the equation {cmd:xit_vars} of {cmd:e(b)} 
 and the means those of the equation {cmd:xt_means}; omitted and base columns are not used, and the variance components are {cmd:e(sigma_u)} and {cmd:e(sigma_e)}. 
-Every column, the means and the constant included, gets the RE transformation, and the VIF is uncentered.
+Every column, the means and the constant included, gets the RE transformation.
 
 {pstd}
 {bf:First differences.} With {opt fd}, and after {cmd:xtivreg, fd} and {cmd:xtivreg2, fd}, the regressors, the endogenous variables and the instruments are shown with the difference operator ({cmd:D.}). 
@@ -423,14 +442,15 @@ The 2SLS of the first differences corresponds to {cmd:ivregress 2sls} on the dif
 
 {pstd}
 {bf:The constant.} The uncentered VIF treats the (transformed) constant as a regressor and reports its VIF in the row {cmd:_cons}, which is sorted with the other rows, included in the mean VIF and stored in {cmd:r()}. 
-The centered VIF and the models without constant have no {cmd:_cons} row.
+The centered VIF and the models without constant have no {cmd:_cons} row. 
+Adding a constant to a regressor changes the uncentered VIF but not the centered VIF.
 
 {pstd}
 {bf:2SLS with fixed effects.} Whenever fixed effects are absorbed (the panel variable of {cmd:xtivreg, fe} and {cmd:xtivreg2, fe} or {cmd:absorb()}), the model has a constant even if {cmd:e(b)} does not list it.
 
 {pstd}
 {bf:FGLS and unbalanced panels.} {cmd:xtgls2} may be used with balanced or unbalanced panels. {cmd:xtgls} needs a balanced panel with the same time values in every panel, 
-otherwise {cmd:xtvif} stops with the error {err:xtgls: the panel is not balanced}. 
+otherwise {cmd:xtvif} stops with the error {err:xtgls: panels must be balanced}. 
 The command reads {cmd:e(rho)} as a string, so its precision is the precision with which {cmd:xtgls} stores it.
 
 
@@ -440,94 +460,59 @@ The command reads {cmd:e(rho)} as a string, so its precision is the precision wi
 {pstd}Arellano-Bond data{p_end}
 {phang2}. {stata webuse abdata, clear}{p_end}
 
-{pstd}{it:Exogenous regressors}: stand-alone use{p_end}
-{phang2}. {stata xtvif n k w ys, ols}{p_end}
-{phang2}. {stata xtvif n k w ys, ols uncentered}{p_end}
-{phang2}. {stata xtvif n k w ys, ols nocons}{p_end}
-{phang2}. {stata xtvif n k w ys, fe}{p_end}
-{phang2}. {stata xtvif n k w ys, re}{p_end}
-{phang2}. {stata xtvif n k w ys, be}{p_end}
-{phang2}. {stata xtvif n k w ys ind i.year, cre}{p_end}
-{phang2}. {stata xtvif n k w ys, fd}{p_end}
-{phang2}. {stata xtvif n k w ys, mwfe(id year)}{p_end}
+{pstd}OLS, vif and xtvif give the same results{p_end}
+{phang2}. {stata `"qui regress n k w ys"'}{p_end}
+{phang2}. {stata `"vif"'}{p_end}
+{phang2}. {stata `"vif, uncentered"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"xtvif, un"'}{p_end}
+{phang2}. {stata `"xtvif n k w ys , ols // stand-alone use"'}{p_end}
 
-{pstd}More than two fixed-effect terms, and interactions of categorical variables{p_end}
-{phang2}. {stata gen byte g3 = mod(id + year, 5)}{p_end}
-{phang2}. {stata xtvif n k w ys, mwfe(id year g3)}{p_end}
-{phang2}. {stata xtvif n k w ys, mwfe(id g3#year)}{p_end}
+{pstd}Random effects{p_end}
+{phang2}. {stata `"qui xtreg n k w ys"'}{p_end}
+{phang2}. {stata `"vif , uncentered // wrong: this is VIFs of OLS without constant"'}{p_end}
+{phang2}. {stata `"xtvif // true VIFs of Random-effects"'}{p_end}
+{phang2}. {stata `"xtvif n k w ys , re // stand-alone use"'}{p_end}
 
-{pstd}With a factor variable and a time-series operator{p_end}
-{phang2}. {stata xtvif n l.n k w i.year, fe}{p_end}
+{pstd}Fixed effects{p_end}
+{phang2}. {stata `"qui xtreg n k w ys, fe"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"xtvif n k w ys , fe // stand-alone use"'}{p_end}
 
-{pstd}Weights; for {opt fe} the weight must be constant within firm{p_end}
-{phang2}. {stata xtvif n k w ys [aw=emp], ols}{p_end}
-{phang2}. {stata `"bysort id (year): gen double w0 = emp[1]"'}{p_end}
-{phang2}. {stata xtvif n k w ys [aw=w0], fe}{p_end}
+{pstd}Two-way fixed effects{p_end}
+{phang2}. {stata `"qui xtreg n k w ys, fe a(year)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"qui areg n k w ys, a(id year)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"qui reghdfe n k w ys, a(id year)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
 
-{pstd}{it:Exogenous regressors}: FGLS of {helpb xtgls2} (large N, small T){p_end}
-{phang2}. {stata xtvif n w k ys, gls(2) ols}{p_end}
-{phang2}. {stata xtvif n w k ys, gls(2) ols nocons}{p_end}
-{phang2}. {stata xtvif n w k ys, gls(2) fe}{p_end}
-{phang2}. {stata xtvif n w k ys, gls(2) re cov(ar1)}{p_end}
-{phang2}. {stata xtvif n w k ys if year > 1977 & year < 1983, gls(2) fd}{p_end}
+{pstd}Multi-way fixed effects{p_end}
+{phang2}. {stata `"gen byte g3 = mod(id + year, 5)"'}{p_end}
+{phang2}. {stata `"qui xtreg n k w ys, fe a(year g3)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"qui reghdfe n k w ys, a(id year g3)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
 
-{pstd}{it:Exogenous regressors}: FGLS of {helpb xtgls} (small N, large T){p_end}
-{phang2}. {stata webuse invest2, clear}{p_end}
-{phang2}. {stata xtset company time}{p_end}
-{phang2}. {stata xtvif invest market stock, gls(1) panels(hetero) corr(ar1)}{p_end}
-{phang2}. {stata xtvif invest market stock, gls(1) p(c) c(a)}{p_end}
-{phang2}. {stata xtvif invest market stock, gls(1) p(c) c(a) nocons}{p_end}
+{pstd}{it:FGLS in large N panels}: Kiefer-Wooldridge estimators ({helpb xtgls2}){p_end}
+{phang2}. {stata `"qui xtgls2 n k w ys "'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"qui xtgls2 n k w ys , fe"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
 
-{pstd}{it:Exogenous regressors}: FE-AR1 and RE-AR1 of {helpb xtregar} (large T){p_end}
-{phang2}. {stata webuse grunfeld, clear}{p_end}
-{phang2}. {stata xtvif invest mvalue kstock, gls(1) fe}{p_end}
-{phang2}. {stata xtvif invest mvalue kstock, gls(1) re}{p_end}
-{phang2}. {stata xtvif invest mvalue kstock, gls(1) re estopts(rhotype(tscorr))}{p_end}
-{phang2}. {stata xtregar invest mvalue kstock, fe}{p_end}
-{phang2}. {stata xtvif}{p_end}
+{pstd}{it:FGLS in large T panels}: Parks-Kmenta estimators ({helpb xtgls}) {p_end}
+{phang2}. {stata `"webuse invest2, clear"'}{p_end}
+{phang2}. {stata `"xtset company time"'}{p_end}
+{phang2}. {stata `"qui xtgls invest market stock, p(h) corr(a)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"xtvif invest market stock, gls(1) p(h) c(a)"'}{p_end}
 
-{pstd}{it:Exogenous regressors}: after an estimation command{p_end}
-{phang2}. {stata webuse abdata, clear}{p_end}
-{phang2}. {stata regress n k w ys}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtvif, uncentered}{p_end}
-{phang2}. {stata regress n k w ys, noconstant}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtreg n k w ys, re}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtreg n k w ys, be}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtreg n k w ys ind i.year, cre}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtreg n k w ys, fe absorb(year)}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata reghdfe n k w ys, absorb(id year)}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtgls2 n w k ys, fegls}{p_end}
-{phang2}. {stata xtvif}{p_end}
-
-{pstd}{it:Endogenous regressors} (2SLS): stand-alone use{p_end}
-{phang2}. {stata xtvif n k (w = ys emp)}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), fe}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), re}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), be nocons}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), fd}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), fd nocons}{p_end}
-{phang2}. {stata xtvif n k (w = ys emp), mwfe(id year)}{p_end}
-
-{pstd}{it:Endogenous regressors} (2SLS): after an estimation command{p_end}
-{phang2}. {stata ivregress 2sls n k (w = ys emp)}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtivreg n k (w = ys emp), fe}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata xtivreg n k (w = ys emp), re}{p_end}
-{phang2}. {stata xtvif}{p_end}
-{phang2}. {stata ivregress 2sls n k (w = ys emp), absorb(id year)}{p_end}
-{phang2}. {stata xtvif}{p_end}
-
-{pstd}Stored results{p_end}
-{phang2}. {stata xtvif n k w ys, fe}{p_end}
-{phang2}. {stata return list}{p_end}
+{pstd}2SLS estimators{p_end}
+{phang2}. {stata `"webuse abdata, clear"'}{p_end}
+{phang2}. {stata `"qui ivregress 2sls n k (w = ys emp)"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
+{phang2}. {stata `"qui xtivreg n k (w = ys emp) , fe"'}{p_end}
+{phang2}. {stata `"xtvif"'}{p_end}
 
 
 {marker results}{...}
