@@ -1,4 +1,4 @@
-*! xtvif version 0.1.1  30dec2026
+*! xtvif version 0.1.2  31dec2026
 *! Manh Hoang-Ba, hbmanh9492@gmail.com
 *! Variance inflation factors for OLS-based estimators in linear panel data models
 *! Version history
@@ -6,7 +6,10 @@
 *! 27dec2026 - v 0.1.0 - drop option sort and correct uncentered VIFs
 *                      - support FGLS and 2SLS estimators
 *! 30dec2026 - v 0.1.1 - add mhb_ar1_transform() mata function
-
+*! 31dec2026 - v 0.1.2 - centered VIFs by default for RE, CRE 
+*                        and FGLS estimators with a constant
+*                      - add option wls to use T_i weights in be, re and cre
+*
 
 * ------------------------------------------------------------------
 * xtvif
@@ -17,7 +20,7 @@ program define xtvif, rclass sortpreserve
 	syntax [anything(name=vlist id="varlist" equalok)] [if] [in] [fweight aweight pweight iweight] ///
 		[, OLS FE RE BE CRE FD MWFE(string) HDFE(string) GLS(integer 0) ///
 		Panels(string) Corr(string) COV(string) ESTopts(string) ///
-		NOCONStant UNcentered ///
+		NOCONStant UNcentered WLS ///
 		LOG NOLOG KEEPSINGleton ///
 		TOLerance(real 1e-8) ITERate(integer 300)]
 
@@ -110,6 +113,10 @@ program define xtvif, rclass sortpreserve
 					exit 301
 				}
 				local pnl "`xtpnl'"
+				// xtreg, be wls: detected from the command line
+				if "`model'" == "be" & regexm(`"`after'"', "(^|[ ,])wls([ ,]|$)") {
+					local wls "wls"
+				}
 				if inlist("`model'", "re", "cre") {
 					scalar `ss1' = e(sigma_e)
 					scalar `ss2' = e(sigma_u)
@@ -341,6 +348,10 @@ program define xtvif, rclass sortpreserve
 		}
 		if `gls' > 0 & `hasiv' {
 			di as err "FGLS is not available with instrumental variables"
+			exit 198
+		}
+		if "`wls'" != "" & ("`be'`re'`cre'" == "" | `gls' > 0) {
+			di as err "wls is allowed only with be, re and cre"
 			exit 198
 		}
 		if "`cre'" != "" & `hasiv' {
@@ -729,11 +740,13 @@ program define xtvif, rclass sortpreserve
 		}
 	}
 
+	local bwls = ("`wls'" != "")
+
 	* ---------- sigma_e, sigma_u for RE and CRE (stand-alone): Swamy-Arora ----------
 	if inlist("`model'", "re", "cre") & !`post' {
 		fvrevar `yvar'
 		local yvr `r(varlist)'
-		mata: mhb_sigma_sa("`yvr'", "`xv'", "`zv'", "`touse'", "`g1'", "`ss1'", "`ss2'")
+		mata: mhb_sigma_sa("`yvr'", "`xv'", "`zv'", "`touse'", "`g1'", `bwls', "`ss1'", "`ss2'")
 	}
 
 	* ---------- VIF type and constant ----------
@@ -749,9 +762,6 @@ program define xtvif, rclass sortpreserve
 		}
 	}
 	local unc = ("`uncentered'" != "")
-	if inlist("`model'", "re", "cre", "rear1") | "`fam'" == "gls" {
-		local unc 1
-	}
 	local nocnote 0
 	if "`noconstants'" != "" {
 		// a model without constant has only the uncentered VIF
@@ -790,7 +800,7 @@ program define xtvif, rclass sortpreserve
 		qui egen long `gar' = group(`pnl') if `touse'
 		matrix `nres' = J(1, 4, 0)
 		scalar `itn' = 0
-		mata: mhb_ar1("`xv'", "`touse'", "`wvname'", "`gar'", "`tvn'", "`model'", `delta', "`arho'", "`ss1'", "`ss2'", "`vm'")
+		mata: mhb_ar1("`xv'", "`touse'", "`wvname'", "`gar'", "`tvn'", "`model'", `delta', "`arho'", "`ss1'", "`ss2'", `unc', "`vm'")
 	}
 	else if "`fam'" == "gls" {
 		if "`tvn'" == "" {
@@ -799,10 +809,10 @@ program define xtvif, rclass sortpreserve
 			qui bysort `pnl': gen long `tvq' = sum(`touse')
 			local tvn "`tvq'"
 		}
-		mata: mhb_fgls("`xv'", "`touse'", "`wvname'", "`pnl'", "`tvn'", "`model'", "`omm'", "`omm2'", "`rholist'", `cons', "`nres'", "`vm'")
+		mata: mhb_fgls("`xv'", "`touse'", "`wvname'", "`pnl'", "`tvn'", "`model'", "`omm'", "`omm2'", "`rholist'", `cons', `unc', "`nres'", "`vm'")
 	}
 	else {
-		mata: mhb_run("`xv'", "`zv'", "`touse'", "`wvname'", "`gids'", "`mmodel'", `unc', `cons', "`ss1'", "`ss2'", `lg', `tolerance', `iterate', `dsing', "`nres'", "`vm'", "`itn'", "`nnest'")
+		mata: mhb_run("`xv'", "`zv'", "`touse'", "`wvname'", "`gids'", "`mmodel'", `unc', `cons', "`ss1'", "`ss2'", `lg', `tolerance', `iterate', `dsing', `bwls', "`nres'", "`vm'", "`itn'", "`nnest'")
 	}
 
 	if el(`nres', 1, 1) == 2 {
@@ -810,7 +820,7 @@ program define xtvif, rclass sortpreserve
 		exit 2000
 	}
 	if el(`nres', 1, 1) == 3 {
-		di as err "xtgls: the panel is not balanced; only balanced panels are supported"
+		di as err "xtgls: panels must be balanced"
 		exit 459
 	}
 	if el(`nres', 1, 1) == 4 {
@@ -923,9 +933,10 @@ program define xtvif, rclass sortpreserve
 		display
 	}
 	mhb_omitnote, sing(`nsing') nest(`nestinfo') names(`dropped')
-	di as txt "Variance inflation factors (`vtype'), model: " upper("`model'") "`estlab'"
+	di as txt "Variance inflation factors ({bf:`vtype'})" 
+	di as txt "Estimator: " upper("`model'") "`estlab'"
 	di as txt "{hline 13}{c TT}{hline 22}"
-	di as txt "    Variable {c |}        VIF       1/VIF"
+	di as txt "Variable     {c |}       VIF       1/VIF"
 	di as txt "{hline 13}{c +}{hline 22}"
 	local j 0
 	local eqold ""
@@ -967,7 +978,7 @@ program define xtvif, rclass sortpreserve
 		}
 	}
 	di as txt "{hline 13}{c +}{hline 22}"
-	di as txt "    Mean VIF {c |}" as res %10.2f `mvif'
+	di as txt "Mean VIF     {c |}" as res %10.2f `mvif'
 	di as txt "{hline 13}{c BT}{hline 22}"
 
 	// r(model) is the data transformation; r(estimator) says fgls or 2sls
@@ -1403,7 +1414,7 @@ void mhb_vifgram(real matrix A, real scalar off, real scalar K, real scalar unc,
 		offx = off
 	}
 	else {
-		// centered: partial out the constant column
+		// centered: partial out the (transformed) constant column
 		S = A[|2, 2 \ K + 1, K + 1|] - A[|2, 1 \ K + 1, 1|] * A[|1, 2 \ 1, K + 1|] / A[1, 1]
 		tot = diagonal(A[|2, 2 \ K + 1, K + 1|])
 		dg = diagonal(S)
@@ -1435,7 +1446,7 @@ void mhb_vifgram(real matrix A, real scalar off, real scalar K, real scalar unc,
 // xvars and zvars, c the transformed constant and w the weights of the rows of Z.
 real scalar mhb_transform(string scalar xvars, string scalar zvars, string scalar touse, string scalar wvar,
 	string scalar gvars, string scalar model, string scalar nsige, string scalar nsigu,
-	real scalar lg, real scalar tol, real scalar maxit, real scalar dsing,
+	real scalar lg, real scalar tol, real scalar maxit, real scalar dsing, real scalar wls,
 	string scalar nres, string scalar itn, string scalar nnest,
 	real matrix Z, real colvector c, real colvector w)
 {
@@ -1536,7 +1547,7 @@ real scalar mhb_transform(string scalar xvars, string scalar zvars, string scala
 		c = 1 :- thi
 	}
 	else if (model == "be") {
-		// between: one row per panel, the panel means (regressors and instruments)
+		// between: one row per panel (panel means); weight T_i with wls, else 1
 		o = order(G[., 1], 1)
 		gs = G[o, 1]
 		info = panelsetup(gs, 1)
@@ -1545,7 +1556,12 @@ real scalar mhb_transform(string scalar xvars, string scalar zvars, string scala
 		first = o[info[., 1]]
 		Z = A[first, .]
 		n = rows(Z)
-		w = J(n, 1, 1)
+		if (wls) {
+			w = info[., 2] - info[., 1] :+ 1
+		}
+		else {
+			w = J(n, 1, 1)
+		}
 		c = J(n, 1, 1)
 	}
 	else {
@@ -1562,7 +1578,7 @@ real scalar mhb_transform(string scalar xvars, string scalar zvars, string scala
 void mhb_run(string scalar xvars, string scalar zvars, string scalar touse, string scalar wvar,
 	string scalar gvars, string scalar model,
 	real scalar unc, real scalar cons, string scalar nsige, string scalar nsigu,
-	real scalar lg, real scalar tol, real scalar maxit, real scalar dsing,
+	real scalar lg, real scalar tol, real scalar maxit, real scalar dsing, real scalar wls,
 	string scalar nres, string scalar nvif, string scalar itn,
 	string scalar nnest)
 {
@@ -1578,7 +1594,7 @@ void mhb_run(string scalar xvars, string scalar zvars, string scalar touse, stri
 		zn = tokens(zvars)
 		L = cols(zn)
 	}
-	st = mhb_transform(xvars, zvars, touse, wvar, gvars, model, nsige, nsigu, lg, tol, maxit, dsing, nres, itn, nnest, Z, c, w)
+	st = mhb_transform(xvars, zvars, touse, wvar, gvars, model, nsige, nsigu, lg, tol, maxit, dsing, wls, nres, itn, nnest, Z, c, w)
 	if (st != 0) {
 		return
 	}
@@ -1693,16 +1709,16 @@ void mhb_ar1_transform(string scalar xvars, string scalar touse, string scalar w
 	}
 }
 
-// xtregar: the VIF of the transformed data, centered for fear1 and uncentered for rear1
+// xtregar: the VIF of the transformed data
 void mhb_ar1(string scalar xvars, string scalar touse, string scalar wvar, string scalar gvar,
 	string scalar tvar, string scalar model, real scalar delta, string scalar nrho,
-	string scalar nsige, string scalar nsigu, string scalar nvif)
+	string scalar nsige, string scalar nsigu, real scalar unc, string scalar nvif)
 {
 	real matrix Xc
 	real colvector w
 
 	mhb_ar1_transform(xvars, touse, wvar, gvar, tvar, model, delta, nrho, nsige, nsigu, Xc, w)
-	mhb_vifgram(cross(Xc, w, Xc), 1, cols(Xc) - 1, model == "rear1", nvif)
+	mhb_vifgram(cross(Xc, w, Xc), 1, cols(Xc) - 1, unc, nvif)
 }
 
 // Helmert matrix, (T-1) x T: row r has 1/sqrt(r(r+1)) in the first r columns and -r/sqrt(r(r+1)) in column r+1
@@ -1858,7 +1874,7 @@ real scalar mhb_fgls_gram(string scalar xvars, string scalar touse, string scala
 // FGLS: the VIF from the Gram matrix of the regressors
 void mhb_fgls(string scalar xvars, string scalar touse, string scalar wvar,
 	string scalar ivar, string scalar tvar, string scalar kind, string scalar nom, string scalar nom2,
-	string scalar rholist, real scalar cons, string scalar nres, string scalar nvif)
+	string scalar rholist, real scalar cons, real scalar unc, string scalar nres, string scalar nvif)
 {
 	real matrix A
 	real scalar n, st
@@ -1868,7 +1884,7 @@ void mhb_fgls(string scalar xvars, string scalar touse, string scalar wvar,
 		st_matrix(nres, (st, n, 0, 0))
 		return
 	}
-	mhb_vifgram(A, cons, cols(tokens(xvars)), 1, nvif)
+	mhb_vifgram(A, cons, cols(tokens(xvars)), unc, nvif)
 	st_matrix(nres, (0, n, 0, 0))
 }
 
@@ -1879,10 +1895,10 @@ real scalar mhb_rank(real matrix A)
 }
 
 // Variance components of the random-effects model by the Swamy-Arora procedure (as xtreg, re and xtivreg, re)
-// OLS (zvars empty): xtreg, re, with the harmonic mean of the T_i.
-// 2SLS (zvars = exogenous variables and instruments): xtivreg, re (G2SLS), with the between 2SLS weighted by T_i.
+// zvars empty: OLS; else 2SLS (zvars = exogenous variables and instruments).
+// The between regression is always unweighted. Default: harmonic mean of the T_i; wls: T_i-weighted formula.
 void mhb_sigma_sa(string scalar yvar, string scalar xvars, string scalar zvars, string scalar touse,
-	string scalar gvar, string scalar nsige, string scalar nsigu)
+	string scalar gvar, real scalar wls, string scalar nsige, string scalar nsigu)
 {
 	real matrix R, E, Rm, Em, Rw, Ew, Rc, Ec, info, A, B, RE, EE
 	real colvector y, g, o, Tw, ym, yw, bw, bb, uw, ub
@@ -1930,25 +1946,28 @@ void mhb_sigma_sa(string scalar yvar, string scalar xvars, string scalar zvars, 
 	uw = yw - Rw * bw
 	se2 = sum(uw:^2) / (N - n - Kw)
 
-	// between estimator and sigma_u
+	// unweighted between estimator, then sigma_u
 	Rc = (J(n, 1, 1), Rm)
 	if (iv) {
 		Ec = (J(n, 1, 1), Em)
-		RE = cross(Rc, Tw, Ec)
-		EE = invsym(cross(Ec, Tw, Ec))
+		RE = cross(Rc, Ec)
+		EE = invsym(cross(Ec, Ec))
 		B = RE * EE * RE'
-		bb = invsym(B) * RE * EE * cross(Ec, Tw, ym)
-		Kb = mhb_rank(B)
-		ub = ym - Rc * bb
+		bb = invsym(B) * RE * EE * cross(Ec, ym)
+	}
+	else {
+		B = cross(Rc, Rc)
+		bb = invsym(B) * cross(Rc, ym)
+	}
+	Kb = mhb_rank(B)
+	ub = ym - Rc * bb
+	if (wls) {
+		// T_i weights enter the formula only
 		ssb = sum(Tw :* ub:^2)
 		rr = trace(invsym(cross(Rc, Tw, Rc)) * cross(Rc, Tw:^2, Rc))
 		su2 = max((0, (ssb - (n - Kb) * se2) / (N - rr)))
 	}
 	else {
-		B = cross(Rc, Rc)
-		bb = invsym(B) * cross(Rc, ym)
-		Kb = mhb_rank(B)
-		ub = ym - Rc * bb
 		ssb = sum(ub:^2)
 		tbar = n / sum(1 :/ Tw)
 		su2 = max((0, ssb / (n - Kb) - se2 / tbar))
